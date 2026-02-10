@@ -145,8 +145,8 @@ async def get_batch_status(batch_id: str):
 # ── Review Endpoints ───────────────────────────────────────────
 
 @router.get("/reviews")
-async def get_pending_reviews():
-    return _db.get_pending_reviews()
+async def get_pending_reviews(limit: int = 20):
+    return _db.get_pending_reviews(limit=limit)
 
 
 @router.post("/reviews/{review_id}/merge")
@@ -203,6 +203,19 @@ async def get_product(product_id: str):
     product = _db.get_product(product_id)
     if not product:
         raise HTTPException(404, "Product not found")
+    images = _db.get_images_for_product(product_id)
+    return {**product, "images": images}
+
+
+# ── Image Management ──────────────────────────────────────────
+
+@router.post("/products/{product_id}/images/{image_id}/remove")
+async def remove_image(product_id: str, image_id: str):
+    """Soft-delete an image from a product (set is_active=FALSE)."""
+    success = _db.deactivate_image(image_id, product_id)
+    if not success:
+        raise HTTPException(404, "Image not found or already inactive")
+    product = _db.get_product(product_id)
     images = _db.get_images_for_product(product_id)
     return {**product, "images": images}
 

@@ -1741,12 +1741,14 @@ DEFAULT_EARRING_IMAGE_TYPES = [1, 2, 4, 5]  # White BG, Hand, Lifestyle, Model
 class ImageRequest(BaseModel):
     s3_urls: str
     product_type: str
+    image_types: str = ""  # comma-separated type numbers e.g. "6" or "1,2,6". Empty = default set.
 
     class Config:
         schema_extra = {
             "example": {
                 "s3_urls": "https://alyaimg.s3.amazonaws.com/your_image.jpg",
-                "product_type": "ear"
+                "product_type": "ear",
+                "image_types": "6"
             }
         }
 
@@ -1815,10 +1817,19 @@ async def generate_images(request: ImageRequest):
     # Track image types for response
     image_types_list = None
 
-    # For earrings, use batch-4 generation with types [1,2,4,5]
+    # For earrings, use batch-4 generation with types [1,2,4,5] or custom types
     if product_type == "ear":
-        # Always use default types [1,2,4,5] (skip type 3 dimension)
-        image_types = DEFAULT_EARRING_IMAGE_TYPES
+        # Use custom image_types if provided, otherwise default [1,2,4,5]
+        if request.image_types.strip():
+            try:
+                image_types = [int(t.strip()) for t in request.image_types.split(",") if t.strip()]
+                for t in image_types:
+                    if t not in EARRING_IMAGE_TYPES:
+                        return JSONResponse(status_code=400, content={"error": f"Invalid image type: {t}. Valid: {list(EARRING_IMAGE_TYPES.keys())}"})
+            except ValueError:
+                return JSONResponse(status_code=400, content={"error": "image_types must be comma-separated integers, e.g. '6' or '1,2,6'"})
+        else:
+            image_types = DEFAULT_EARRING_IMAGE_TYPES
 
         # Build prompt list from image types
         prompt_list = []

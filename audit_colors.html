@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Color Audit — 6 flagged products</title>
+<style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        background: #0f0f0f; color: #e0e0e0;
+        padding: 20px; max-width: 1400px; margin: 0 auto;
+    }
+    h1 { margin-bottom: 10px; color: #fff; }
+    .summary {
+        background: #1a1a2e; padding: 15px 20px; border-radius: 8px;
+        margin-bottom: 20px; display: flex; gap: 30px; flex-wrap: wrap;
+        align-items: center;
+    }
+    .summary .stat { text-align: center; }
+    .summary .stat .num { font-size: 28px; font-weight: 700; color: #4fc3f7; }
+    .summary .stat .label { font-size: 12px; color: #888; text-transform: uppercase; }
+    .filters {
+        background: #1a1a2e; padding: 12px 20px; border-radius: 8px;
+        margin-bottom: 20px; display: flex; gap: 15px; align-items: center;
+        flex-wrap: wrap;
+    }
+    .filters label { font-size: 13px; color: #aaa; }
+    .filters select, .filters input {
+        background: #2a2a3e; color: #fff; border: 1px solid #444;
+        padding: 6px 10px; border-radius: 4px; font-size: 13px;
+    }
+    .bulk-actions {
+        background: #1a1a2e; padding: 12px 20px; border-radius: 8px;
+        margin-bottom: 20px; display: flex; gap: 10px; align-items: center;
+    }
+    .product-card {
+        background: #1a1a2e; border-radius: 10px; margin-bottom: 15px;
+        border: 1px solid #2a2a3e; overflow: hidden;
+    }
+    .product-header {
+        padding: 12px 20px; background: #16213e;
+        display: flex; align-items: center; gap: 15px; flex-wrap: wrap;
+    }
+    .product-id { font-weight: 700; color: #4fc3f7; font-size: 16px; }
+    .badge {
+        padding: 3px 10px; border-radius: 12px; font-size: 11px;
+        font-weight: 600; color: #fff; text-transform: uppercase;
+    }
+    .stats { font-size: 13px; color: #aaa; flex: 1; }
+    .stats strong { color: #fff; }
+    .product-body {
+        display: flex; gap: 20px; padding: 15px 20px; flex-wrap: wrap;
+    }
+    .images-grid {
+        display: flex; gap: 12px; flex-wrap: wrap; flex: 1;
+    }
+    .audit-image {
+        text-align: center; position: relative;
+    }
+    .audit-image img {
+        width: 160px; height: 160px; object-fit: contain;
+        background: #222; border-radius: 6px; border: 2px solid #333;
+        cursor: pointer; transition: border-color 0.2s;
+    }
+    .audit-image img:hover { border-color: #4fc3f7; }
+    .audit-image.marked-remove { opacity: 0.3; }
+    .audit-image.marked-remove img { border-color: #f44336 !important; }
+    .outlier-tag {
+        position: absolute; top: 4px; left: 4px;
+        background: #f44336; color: #fff; font-size: 10px;
+        padding: 2px 6px; border-radius: 4px; font-weight: 700;
+    }
+    .img-stats {
+        font-size: 11px; color: #888; margin-top: 4px;
+    }
+    .btn {
+        padding: 4px 10px; border: none; border-radius: 4px;
+        cursor: pointer; font-size: 11px; font-weight: 600;
+        margin-top: 4px; transition: transform 0.1s;
+    }
+    .btn:hover { transform: scale(1.05); }
+    .btn.remove { background: #f44336; color: #fff; }
+    .btn.keep { background: #4caf50; color: #fff; }
+    .btn.bulk { padding: 8px 18px; font-size: 13px; }
+    .btn.execute { background: #9c27b0; color: #fff; }
+    .btn.export { background: #ff9800; color: #fff; }
+    .pairs-table { min-width: 280px; }
+    .pairs-table h4 {
+        font-size: 13px; color: #888; margin-bottom: 8px;
+        text-transform: uppercase; letter-spacing: 0.5px;
+    }
+    .pairs-table table {
+        width: 100%; border-collapse: collapse; font-size: 12px;
+    }
+    .pairs-table th {
+        text-align: left; padding: 4px 8px; color: #888;
+        border-bottom: 1px solid #333;
+    }
+    .pairs-table td {
+        padding: 4px 8px; border-bottom: 1px solid #222;
+    }
+    .counter {
+        position: fixed; bottom: 20px; right: 20px;
+        background: #1a1a2e; border: 1px solid #333;
+        padding: 12px 20px; border-radius: 8px;
+        font-size: 14px; z-index: 100; box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+    }
+    .counter .num { font-weight: 700; color: #4fc3f7; }
+</style>
+</head>
+<body>
+
+<h1>Product Color Audit</h1>
+
+<div class="summary">
+    <div class="stat"><div class="num">6</div><div class="label">Flagged Products</div></div>
+    <div class="stat"><div class="num" style="color:#f44336">1</div><div class="label">Critical (&lt; 0.20)</div></div>
+    <div class="stat"><div class="num" style="color:#ff9800">1</div><div class="label">Warning (0.20-0.30)</div></div>
+    <div class="stat"><div class="num" style="color:#4fc3f7">4</div><div class="label">Info (0.30-0.40)</div></div>
+</div>
+
+<div class="filters">
+    <label>Filter:</label>
+    <select id="filter-severity" onchange="applyFilters()">
+        <option value="all">All</option>
+        <option value="critical">Critical</option>
+        <option value="warning">Warning</option>
+        <option value="info">Info</option>
+    </select>
+    <label>Search product:</label>
+    <input type="text" id="filter-product" placeholder="e.g. PRD-00004" oninput="applyFilters()">
+</div>
+
+<div class="bulk-actions">
+    <button class="btn remove bulk" onclick="autoMarkOutliers()">Auto-Mark All Outliers for Removal</button>
+    <button class="btn export bulk" onclick="exportRemovals()">Export Removals JSON</button>
+    <button class="btn execute bulk" onclick="executeRemovals()">Execute Removals via API</button>
+</div>
+
+<div id="products-container">
+
+        <div class="product-card" id="product-PRD-00073" data-severity="critical" data-product-id="PRD-00073">
+            <div class="product-header">
+                <span class="product-id">PRD-00073</span>
+                <span class="badge" style="background:#f44336">CRITICAL</span>
+                <span class="stats">
+                    Images: <strong>7</strong> |
+                    Min: <strong>0.162</strong> |
+                    Avg: <strong>0.511</strong>
+                </span>
+            </div>
+            <div class="product-body">
+                <div class="images-grid">
+            <div class="audit-image" id="img-1ba5d6c6-ee16-4eb7-8626-c5786b27ec27" data-image-id="1ba5d6c6-ee16-4eb7-8626-c5786b27ec27" data-product-id="PRD-00073">
+                <a href="https://alyaimg.s3.amazonaws.com/20251219103655333473_6c8d5b26_s1000c220_2.jpg" target="_blank">
+                    <img src="https://alyaimg.s3.amazonaws.com/20251219103655333473_6c8d5b26_s1000c220_2.jpg" style="border-color:#f44336" loading="lazy">
+                </a>
+                <span class="outlier-tag">OUTLIER</span>
+                <div class="img-stats">Avg: 0.228</div>
+                <button class="btn remove" onclick="markRemove('1ba5d6c6-ee16-4eb7-8626-c5786b27ec27', 'PRD-00073')">Remove</button>
+                <button class="btn keep" onclick="markKeep('1ba5d6c6-ee16-4eb7-8626-c5786b27ec27')">Keep</button>
+            </div>
+            
+            <div class="audit-image" id="img-4c8ddf1b-0ca7-4bc0-a3d0-3434bcb93ac3" data-image-id="4c8ddf1b-0ca7-4bc0-a3d0-3434bcb93ac3" data-product-id="PRD-00073">
+                <a href="https://alyaimg.s3.amazonaws.com/20251215115434353699_d77712ff_600_8.jpeg" target="_blank">
+                    <img src="https://alyaimg.s3.amazonaws.com/20251215115434353699_d77712ff_600_8.jpeg" style="border-color:#333" loading="lazy">
+                </a>
+                
+                <div class="img-stats">Avg: 0.584</div>
+                <button class="btn remove" onclick="markRemove('4c8ddf1b-0ca7-4bc0-a3d0-3434bcb93ac3', 'PRD-00073')">Remove</button>
+                <button class="btn keep" onclick="markKeep('4c8ddf1b-0ca7-4bc0-a3d0-3434bcb93ac3')">Keep</button>
+            </div>
+            
+            <div class="audit-image" id="img-544a4fbf-fea6-4354-9386-ca48f3f3d408" data-image-id="544a4fbf-fea6-4354-9386-ca48f3f3d408" data-product-id="PRD-00073">
+                <a href="https://alyaimg.s3.amazonaws.com/20251219103044812412_8858ee52_s700c120_2.jpg" target="_blank">
+                    <img src="https://alyaimg.s3.amazonaws.com/20251219103044812412_8858ee52_s700c120_2.jpg" style="border-color:#333" loading="lazy">
+                </a>
+                
+                <div class="img-stats">Avg: 0.515</div>
+                <button class="btn remove" onclick="markRemove('544a4fbf-fea6-4354-9386-ca48f3f3d408', 'PRD-00073')">Remove</button>
+                <button class="btn keep" onclick="markKeep('544a4fbf-fea6-4354-9386-ca48f3f3d408')">Keep</button>
+            </div>
+            
+            <div class="audit-image" id="img-d2f3f717-c10e-4b07-a7ea-1831f01ece18" data-image-id="d2f3f717-c10e-4b07-a7ea-1831f01ece18" data-product-id="PRD-00073">
+                <a href="https://alyaimg.s3.amazonaws.com/20251219103415992679_b006908c_s700c140_2.jpg" target="_blank">
+                    <img src="https://alyaimg.s3.amazonaws.com/20251219103415992679_b006908c_s700c140_2.jpg" style="border-color:#333" loading="lazy">
+                </a>
+                
+                <div class="img-stats">Avg: 0.458</div>
+                <button class="btn remove" onclick="markRemove('d2f3f717-c10e-4b07-a7ea-1831f01ece18', 'PRD-00073')">Remove</button>
+                <button class="btn keep" onclick="markKeep('d2f3f717-c10e-4b07-a7ea-1831f01ece18')">Keep</button>
+            </div>
+            
+            <div class="audit-image" id="img-e20eb00e-d7a1-4f30-a91e-8464ce21df06" data-image-id="e20eb00e-d7a1-4f30-a91e-8464ce21df06" data-product-id="PRD-00073">
+                <a href="https://alyaimg.s3.amazonaws.com/20251219103543887004_2b7bfab0_s800c150_1.jpg" target="_blank">
+                    <img src="https://alyaimg.s3.amazonaws.com/20251219103543887004_2b7bfab0_s800c150_1.jpg" style="border-color:#333" loading="lazy">
+                </a>
+                
+                <div class="img-stats">Avg: 0.607</div>
+                <button class="btn remove" onclick="markRemove('e20eb00e-d7a1-4f30-a91e-8464ce21df06', 'PRD-00073')">Remove</button>
+                <button class="btn keep" onclick="markKeep('e20eb00e-d7a1-4f30-a91e-8464ce21df06')">Keep</button>
+            </div>
+            
+            <div class="audit-image" id="img-924df697-255e-4578-b82b-c90c3b505782" data-image-id="924df697-255e-4578-b82b-c90c3b505782" data-product-id="PRD-00073">
+                <a href="https://alyaimg.s3.amazonaws.com/20251219103643636086_fb965e44_s900c200_2.jpg" target="_blank">
+                    <img src="https://alyaimg.s3.amazonaws.com/20251219103643636086_fb965e44_s900c200_2.jpg" style="border-color:#333" loading="lazy">
+                </a>
+                
+                <div class="img-stats">Avg: 0.593</div>
+                <button class="btn remove" onclick="markRemove('924df697-255e-4578-b82b-c90c3b505782', 'PRD-00073')">Remove</button>
+                <button class="btn keep" onclick="markKeep('924df697-255e-4578-b82b-c90c3b505782')">Keep</button>
+            </div>
+            
+            <div class="audit-image" id="img-99c91d5f-e129-4619-a175-6d968e36d92a" data-image-id="99c91d5f-e129-4619-a175-6d968e36d92a" data-product-id="PRD-00073">
+                <a href="https://alyaimg.s3.amazonaws.com/20251219103643636086_fb965e44_s900c200_2.jpg" target="_blank">
+                    <img src="https://alyaimg.s3.amazonaws.com/20251219103643636086_fb965e44_s900c200_2.jpg" style="border-color:#333" loading="lazy">
+                </a>
+                
+                <div class="img-stats">Avg: 0.593</div>
+                <button class="btn remove" onclick="markRemove('99c91d5f-e129-4619-a175-6d968e36d92a', 'PRD-00073')">Remove</button>
+                <button class="btn keep" onclick="markKeep('99c91d5f-e129-4619-a175-6d968e36d92a')">Keep</button>
+            </div>
+            </div>
+                <div class="pairs-table">
+                    <h4>Pair Similarities</h4>
+                    <table>
+                        <tr><th>Image A</th><th>Image B</th><th>Similarity</th></tr>
+                        <tr><td>1ba5d6c6-ee1</td><td>544a4fbf-fea</td><td style="color:#f44336;font-weight:700">0.162</td></tr><tr><td>1ba5d6c6-ee1</td><td>e20eb00e-d7a</td><td style="color:#f44336;font-weight:700">0.189</td></tr><tr><td>1ba5d6c6-ee1</td><td>4c8ddf1b-0ca</td><td style="color:#f44336;font-weight:700">0.196</td></tr><tr><td>1ba5d6c6-ee1</td><td>924df697-255</td><td style="color:#ff9800;font-weight:700">0.212</td></tr><tr><td>1ba5d6c6-ee1</td><td>99c91d5f-e12</td><td style="color:#ff9800;font-weight:700">0.212</td></tr><tr><td>1ba5d6c6-ee1</td><td>d2f3f717-c10</td><td style="color:#4fc3f7;font-weight:700">0.396</td></tr><tr><td>544a4fbf-fea</td><td>d2f3f717-c10</td><td style="color:#4caf50;font-weight:700">0.400</td></tr><tr><td>4c8ddf1b-0ca</td><td>d2f3f717-c10</td><td style="color:#4caf50;font-weight:700">0.453</td></tr><tr><td>d2f3f717-c10</td><td>e20eb00e-d7a</td><td style="color:#4caf50;font-weight:700">0.454</td></tr><tr><td>544a4fbf-fea</td><td>924df697-255</td><td style="color:#4caf50;font-weight:700">0.518</td></tr><tr><td>544a4fbf-fea</td><td>99c91d5f-e12</td><td style="color:#4caf50;font-weight:700">0.518</td></tr><tr><td>d2f3f717-c10</td><td>924df697-255</td><td style="color:#4caf50;font-weight:700">0.524</td></tr><tr><td>d2f3f717-c10</td><td>99c91d5f-e12</td><td style="color:#4caf50;font-weight:700">0.524</td></tr><tr><td>4c8ddf1b-0ca</td><td>924df697-255</td><td style="color:#4caf50;font-weight:700">0.627</td></tr><tr><td>4c8ddf1b-0ca</td><td>99c91d5f-e12</td><td style="color:#4caf50;font-weight:700">0.627</td></tr><tr><td>e20eb00e-d7a</td><td>924df697-255</td><td style="color:#4caf50;font-weight:700">0.676</td></tr><tr><td>e20eb00e-d7a</td><td>99c91d5f-e12</td><td style="color:#4caf50;font-weight:700">0.676</td></tr><tr><td>4c8ddf1b-0ca</td><td>544a4fbf-fea</td><td style="color:#4caf50;font-weight:700">0.724</td></tr><tr><td>544a4fbf-fea</td><td>e20eb00e-d7a</td><td style="color:#4caf50;font-weight:700">0.769</td></tr><tr><td>4c8ddf1b-0ca</td><td>e20eb00e-d7a</td><td style="color:#4caf50;font-weight:700">0.879</td></tr><tr><td>924df697-255</td><td>99c91d5f-e12</td><td style="color:#4caf50;font-weight:700">1.000</td></tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+        
+        <div class="product-card" id="product-PRD-00431" data-severity="warning" data-product-id="PRD-00431">
+            <div class="product-header">
+                <span class="product-id">PRD-00431</span>
+                <span class="badge" style="background:#ff9800">WARNING</span>
+                <span class="stats">
+                    Images: <strong>2</strong> |
+                    Min: <strong>0.257</strong> |
+                    Avg: <strong>0.257</strong>
+                </span>
+            </div>
+            <div class="product-body">
+                <div class="images-grid">
+            <div class="audit-image" id="img-d11bdde2-5fa5-4cb8-a6a5-ac3cf8c64888" data-image-id="d11bdde2-5fa5-4cb8-a6a5-ac3cf8c64888" data-product-id="PRD-00431">
+                <a href="https://alyaimg.s3.amazonaws.com/AE44.jpg" target="_blank">
+                    <img src="https://alyaimg.s3.amazonaws.com/AE44.jpg" style="border-color:#f44336" loading="lazy">
+                </a>
+                <span class="outlier-tag">OUTLIER</span>
+                <div class="img-stats">Avg: 0.257</div>
+                <button class="btn remove" onclick="markRemove('d11bdde2-5fa5-4cb8-a6a5-ac3cf8c64888', 'PRD-00431')">Remove</button>
+                <button class="btn keep" onclick="markKeep('d11bdde2-5fa5-4cb8-a6a5-ac3cf8c64888')">Keep</button>
+            </div>
+            
+            <div class="audit-image" id="img-f91c1c82-6416-48e3-97dc-0962f4ca2c44" data-image-id="f91c1c82-6416-48e3-97dc-0962f4ca2c44" data-product-id="PRD-00431">
+                <a href="https://alyaimg.s3.amazonaws.com/b.jpg" target="_blank">
+                    <img src="https://alyaimg.s3.amazonaws.com/b.jpg" style="border-color:#333" loading="lazy">
+                </a>
+                
+                <div class="img-stats">Avg: 0.257</div>
+                <button class="btn remove" onclick="markRemove('f91c1c82-6416-48e3-97dc-0962f4ca2c44', 'PRD-00431')">Remove</button>
+                <button class="btn keep" onclick="markKeep('f91c1c82-6416-48e3-97dc-0962f4ca2c44')">Keep</button>
+            </div>
+            </div>
+                <div class="pairs-table">
+                    <h4>Pair Similarities</h4>
+                    <table>
+                        <tr><th>Image A</th><th>Image B</th><th>Similarity</th></tr>
+                        <tr><td>d11bdde2-5fa</td><td>f91c1c82-641</td><td style="color:#ff9800;font-weight:700">0.257</td></tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+        
+        <div class="product-card" id="product-PRD-00111" data-severity="info" data-product-id="PRD-00111">
+            <div class="product-header">
+                <span class="product-id">PRD-00111</span>
+                <span class="badge" style="background:#4fc3f7">INFO</span>
+                <span class="stats">
+                    Images: <strong>2</strong> |
+                    Min: <strong>0.336</strong> |
+                    Avg: <strong>0.336</strong>
+                </span>
+            </div>
+            <div class="product-body">
+                <div class="images-grid">
+            <div class="audit-image" id="img-09f29939-aaff-46af-8318-c8123b6994e2" data-image-id="09f29939-aaff-46af-8318-c8123b6994e2" data-product-id="PRD-00111">
+                <a href="https://alyaimg.s3.amazonaws.com/20251215112313756950_f58f2d50_700_3.jpeg" target="_blank">
+                    <img src="https://alyaimg.s3.amazonaws.com/20251215112313756950_f58f2d50_700_3.jpeg" style="border-color:#f44336" loading="lazy">
+                </a>
+                <span class="outlier-tag">OUTLIER</span>
+                <div class="img-stats">Avg: 0.336</div>
+                <button class="btn remove" onclick="markRemove('09f29939-aaff-46af-8318-c8123b6994e2', 'PRD-00111')">Remove</button>
+                <button class="btn keep" onclick="markKeep('09f29939-aaff-46af-8318-c8123b6994e2')">Keep</button>
+            </div>
+            
+            <div class="audit-image" id="img-4c39ce74-5486-4c0f-9688-2617abaa1c53" data-image-id="4c39ce74-5486-4c0f-9688-2617abaa1c53" data-product-id="PRD-00111">
+                <a href="https://alyaimg.s3.amazonaws.com/20251215112252178876_1f1d9076_700_5.jpeg" target="_blank">
+                    <img src="https://alyaimg.s3.amazonaws.com/20251215112252178876_1f1d9076_700_5.jpeg" style="border-color:#333" loading="lazy">
+                </a>
+                
+                <div class="img-stats">Avg: 0.336</div>
+                <button class="btn remove" onclick="markRemove('4c39ce74-5486-4c0f-9688-2617abaa1c53', 'PRD-00111')">Remove</button>
+                <button class="btn keep" onclick="markKeep('4c39ce74-5486-4c0f-9688-2617abaa1c53')">Keep</button>
+            </div>
+            </div>
+                <div class="pairs-table">
+                    <h4>Pair Similarities</h4>
+                    <table>
+                        <tr><th>Image A</th><th>Image B</th><th>Similarity</th></tr>
+                        <tr><td>09f29939-aaf</td><td>4c39ce74-548</td><td style="color:#4fc3f7;font-weight:700">0.336</td></tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+        
+        <div class="product-card" id="product-PRD-00228" data-severity="info" data-product-id="PRD-00228">
+            <div class="product-header">
+                <span class="product-id">PRD-00228</span>
+                <span class="badge" style="background:#4fc3f7">INFO</span>
+                <span class="stats">
+                    Images: <strong>3</strong> |
+                    Min: <strong>0.359</strong> |
+                    Avg: <strong>0.573</strong>
+                </span>
+            </div>
+            <div class="product-body">
+                <div class="images-grid">
+            <div class="audit-image" id="img-949c17bc-290d-4bbe-b461-9591c799190f" data-image-id="949c17bc-290d-4bbe-b461-9591c799190f" data-product-id="PRD-00228">
+                <a href="https://alyaimg.s3.amazonaws.com/20260204090941603055.webp" target="_blank">
+                    <img src="https://alyaimg.s3.amazonaws.com/20260204090941603055.webp" style="border-color:#f44336" loading="lazy">
+                </a>
+                <span class="outlier-tag">OUTLIER</span>
+                <div class="img-stats">Avg: 0.359</div>
+                <button class="btn remove" onclick="markRemove('949c17bc-290d-4bbe-b461-9591c799190f', 'PRD-00228')">Remove</button>
+                <button class="btn keep" onclick="markKeep('949c17bc-290d-4bbe-b461-9591c799190f')">Keep</button>
+            </div>
+            
+            <div class="audit-image" id="img-26d11d05-fcb7-4a0d-b05a-83130f3b26b5" data-image-id="26d11d05-fcb7-4a0d-b05a-83130f3b26b5" data-product-id="PRD-00228">
+                <a href="https://alyaimg.s3.amazonaws.com/20260205072943980575.jpeg" target="_blank">
+                    <img src="https://alyaimg.s3.amazonaws.com/20260205072943980575.jpeg" style="border-color:#333" loading="lazy">
+                </a>
+                
+                <div class="img-stats">Avg: 0.680</div>
+                <button class="btn remove" onclick="markRemove('26d11d05-fcb7-4a0d-b05a-83130f3b26b5', 'PRD-00228')">Remove</button>
+                <button class="btn keep" onclick="markKeep('26d11d05-fcb7-4a0d-b05a-83130f3b26b5')">Keep</button>
+            </div>
+            
+            <div class="audit-image" id="img-d50e427d-1cb4-4462-b2e0-92acc6948e88" data-image-id="d50e427d-1cb4-4462-b2e0-92acc6948e88" data-product-id="PRD-00228">
+                <a href="https://alyaimg.s3.amazonaws.com/20260205072943980575.jpeg" target="_blank">
+                    <img src="https://alyaimg.s3.amazonaws.com/20260205072943980575.jpeg" style="border-color:#333" loading="lazy">
+                </a>
+                
+                <div class="img-stats">Avg: 0.680</div>
+                <button class="btn remove" onclick="markRemove('d50e427d-1cb4-4462-b2e0-92acc6948e88', 'PRD-00228')">Remove</button>
+                <button class="btn keep" onclick="markKeep('d50e427d-1cb4-4462-b2e0-92acc6948e88')">Keep</button>
+            </div>
+            </div>
+                <div class="pairs-table">
+                    <h4>Pair Similarities</h4>
+                    <table>
+                        <tr><th>Image A</th><th>Image B</th><th>Similarity</th></tr>
+                        <tr><td>949c17bc-290</td><td>26d11d05-fcb</td><td style="color:#4fc3f7;font-weight:700">0.359</td></tr><tr><td>949c17bc-290</td><td>d50e427d-1cb</td><td style="color:#4fc3f7;font-weight:700">0.359</td></tr><tr><td>26d11d05-fcb</td><td>d50e427d-1cb</td><td style="color:#4caf50;font-weight:700">1.000</td></tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+        
+        <div class="product-card" id="product-PRD-00621" data-severity="info" data-product-id="PRD-00621">
+            <div class="product-header">
+                <span class="product-id">PRD-00621</span>
+                <span class="badge" style="background:#4fc3f7">INFO</span>
+                <span class="stats">
+                    Images: <strong>2</strong> |
+                    Min: <strong>0.374</strong> |
+                    Avg: <strong>0.374</strong>
+                </span>
+            </div>
+            <div class="product-body">
+                <div class="images-grid">
+            <div class="audit-image" id="img-9bfec9b7-c163-416f-855b-506b478393bd" data-image-id="9bfec9b7-c163-416f-855b-506b478393bd" data-product-id="PRD-00621">
+                <a href="https://alyaimg.s3.amazonaws.com/WhatsApp Image 2025-11-12 at 2.10.43 PM.jpeg" target="_blank">
+                    <img src="https://alyaimg.s3.amazonaws.com/WhatsApp Image 2025-11-12 at 2.10.43 PM.jpeg" style="border-color:#f44336" loading="lazy">
+                </a>
+                <span class="outlier-tag">OUTLIER</span>
+                <div class="img-stats">Avg: 0.374</div>
+                <button class="btn remove" onclick="markRemove('9bfec9b7-c163-416f-855b-506b478393bd', 'PRD-00621')">Remove</button>
+                <button class="btn keep" onclick="markKeep('9bfec9b7-c163-416f-855b-506b478393bd')">Keep</button>
+            </div>
+            
+            <div class="audit-image" id="img-b06f91ba-49c4-4c6e-b390-7941dd2846e2" data-image-id="b06f91ba-49c4-4c6e-b390-7941dd2846e2" data-product-id="PRD-00621">
+                <a href="https://alyaimg.s3.amazonaws.com/WhatsApp Image 2025-11-12 at 2.13.57 PM.jpeg" target="_blank">
+                    <img src="https://alyaimg.s3.amazonaws.com/WhatsApp Image 2025-11-12 at 2.13.57 PM.jpeg" style="border-color:#333" loading="lazy">
+                </a>
+                
+                <div class="img-stats">Avg: 0.374</div>
+                <button class="btn remove" onclick="markRemove('b06f91ba-49c4-4c6e-b390-7941dd2846e2', 'PRD-00621')">Remove</button>
+                <button class="btn keep" onclick="markKeep('b06f91ba-49c4-4c6e-b390-7941dd2846e2')">Keep</button>
+            </div>
+            </div>
+                <div class="pairs-table">
+                    <h4>Pair Similarities</h4>
+                    <table>
+                        <tr><th>Image A</th><th>Image B</th><th>Similarity</th></tr>
+                        <tr><td>9bfec9b7-c16</td><td>b06f91ba-49c</td><td style="color:#4fc3f7;font-weight:700">0.374</td></tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+        
+        <div class="product-card" id="product-PRD-00306" data-severity="info" data-product-id="PRD-00306">
+            <div class="product-header">
+                <span class="product-id">PRD-00306</span>
+                <span class="badge" style="background:#4fc3f7">INFO</span>
+                <span class="stats">
+                    Images: <strong>3</strong> |
+                    Min: <strong>0.386</strong> |
+                    Avg: <strong>0.541</strong>
+                </span>
+            </div>
+            <div class="product-body">
+                <div class="images-grid">
+            <div class="audit-image" id="img-b3291b58-09fc-4e8c-9970-66c5f1c9753e" data-image-id="b3291b58-09fc-4e8c-9970-66c5f1c9753e" data-product-id="PRD-00306">
+                <a href="https://alyaimg.s3.amazonaws.com/1000.jpg" target="_blank">
+                    <img src="https://alyaimg.s3.amazonaws.com/1000.jpg" style="border-color:#333" loading="lazy">
+                </a>
+                
+                <div class="img-stats">Avg: 0.618</div>
+                <button class="btn remove" onclick="markRemove('b3291b58-09fc-4e8c-9970-66c5f1c9753e', 'PRD-00306')">Remove</button>
+                <button class="btn keep" onclick="markKeep('b3291b58-09fc-4e8c-9970-66c5f1c9753e')">Keep</button>
+            </div>
+            
+            <div class="audit-image" id="img-25c71c47-e502-48df-aefa-66ba5e820160" data-image-id="25c71c47-e502-48df-aefa-66ba5e820160" data-product-id="PRD-00306">
+                <a href="https://alyaimg.s3.amazonaws.com/image050.png" target="_blank">
+                    <img src="https://alyaimg.s3.amazonaws.com/image050.png" style="border-color:#333" loading="lazy">
+                </a>
+                
+                <div class="img-stats">Avg: 0.544</div>
+                <button class="btn remove" onclick="markRemove('25c71c47-e502-48df-aefa-66ba5e820160', 'PRD-00306')">Remove</button>
+                <button class="btn keep" onclick="markKeep('25c71c47-e502-48df-aefa-66ba5e820160')">Keep</button>
+            </div>
+            
+            <div class="audit-image" id="img-318ccfeb-5aec-44db-960a-22fdbc3864a3" data-image-id="318ccfeb-5aec-44db-960a-22fdbc3864a3" data-product-id="PRD-00306">
+                <a href="https://alyaimg.s3.amazonaws.com/image057.png" target="_blank">
+                    <img src="https://alyaimg.s3.amazonaws.com/image057.png" style="border-color:#f44336" loading="lazy">
+                </a>
+                <span class="outlier-tag">OUTLIER</span>
+                <div class="img-stats">Avg: 0.460</div>
+                <button class="btn remove" onclick="markRemove('318ccfeb-5aec-44db-960a-22fdbc3864a3', 'PRD-00306')">Remove</button>
+                <button class="btn keep" onclick="markKeep('318ccfeb-5aec-44db-960a-22fdbc3864a3')">Keep</button>
+            </div>
+            </div>
+                <div class="pairs-table">
+                    <h4>Pair Similarities</h4>
+                    <table>
+                        <tr><th>Image A</th><th>Image B</th><th>Similarity</th></tr>
+                        <tr><td>25c71c47-e50</td><td>318ccfeb-5ae</td><td style="color:#4fc3f7;font-weight:700">0.386</td></tr><tr><td>b3291b58-09f</td><td>318ccfeb-5ae</td><td style="color:#4caf50;font-weight:700">0.533</td></tr><tr><td>b3291b58-09f</td><td>25c71c47-e50</td><td style="color:#4caf50;font-weight:700">0.703</td></tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+        
+</div>
+
+<div class="counter">
+    Marked for removal: <span class="num" id="remove-count">0</span>
+</div>
+
+<script>
+const removals = {};  // image_id -> product_id
+
+function markRemove(imageId, productId) {
+    removals[imageId] = productId;
+    const el = document.getElementById('img-' + imageId);
+    if (el) el.classList.add('marked-remove');
+    updateCounter();
+}
+
+function markKeep(imageId) {
+    delete removals[imageId];
+    const el = document.getElementById('img-' + imageId);
+    if (el) el.classList.remove('marked-remove');
+    updateCounter();
+}
+
+function autoMarkOutliers() {
+    document.querySelectorAll('.outlier-tag').forEach(tag => {
+        const imgDiv = tag.closest('.audit-image');
+        if (imgDiv) {
+            const imageId = imgDiv.dataset.imageId;
+            const productId = imgDiv.dataset.productId;
+            markRemove(imageId, productId);
+        }
+    });
+}
+
+function updateCounter() {
+    document.getElementById('remove-count').textContent = Object.keys(removals).length;
+}
+
+function applyFilters() {
+    const sev = document.getElementById('filter-severity').value;
+    const prod = document.getElementById('filter-product').value.trim().toUpperCase();
+
+    document.querySelectorAll('.product-card').forEach(card => {
+        let show = true;
+        if (sev !== 'all') {
+            show = card.dataset.severity === sev;
+        }
+        if (show && prod) {
+            show = card.dataset.productId.includes(prod);
+        }
+        card.style.display = show ? '' : 'none';
+    });
+}
+
+function exportRemovals() {
+    const data = {
+        timestamp: new Date().toISOString(),
+        total_removals: Object.keys(removals).length,
+        removals: removals,
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'audit_removals.json';
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+async function executeRemovals() {
+    const entries = Object.entries(removals);
+    if (entries.length === 0) {
+        alert('No images marked for removal.');
+        return;
+    }
+
+    if (!confirm(`Remove ${entries.length} images? This will deactivate them in the database.`)) return;
+
+    let success = 0, fail = 0;
+    const statusEl = document.createElement('div');
+    statusEl.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#1a1a2e;border:1px solid #4fc3f7;padding:15px 25px;border-radius:8px;z-index:200;font-size:14px;';
+    statusEl.textContent = 'Executing...';
+    document.body.appendChild(statusEl);
+
+    for (const [imageId, productId] of entries) {
+        try {
+            const resp = await fetch(
+                `http://127.0.0.1:8000/catalog/products/${productId}/images/${imageId}/remove`,
+                { method: 'POST' }
+            );
+            if (resp.ok) {
+                success++;
+                const el = document.getElementById('img-' + imageId);
+                if (el) el.style.display = 'none';
+            } else {
+                fail++;
+            }
+        } catch(e) { fail++; }
+        statusEl.textContent = `Executing... ${success + fail} / ${entries.length}`;
+    }
+
+    statusEl.textContent = `Done! ${success} removed, ${fail} failed.`;
+    setTimeout(() => statusEl.remove(), 5000);
+    document.getElementById('remove-count').textContent = '0';
+}
+</script>
+
+</body>
+</html>

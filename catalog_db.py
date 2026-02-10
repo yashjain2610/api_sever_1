@@ -305,6 +305,31 @@ class CatalogDB:
         finally:
             self._put_conn(conn)
 
+    def deactivate_image(self, image_id: str, product_id: str) -> bool:
+        """Soft-delete an image: set is_active=FALSE and decrement product image_count."""
+        conn = self._get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE product_images SET is_active = FALSE "
+                    "WHERE image_id = %s AND product_id = %s AND is_active = TRUE",
+                    (image_id, product_id),
+                )
+                if cur.rowcount == 0:
+                    return False
+                cur.execute(
+                    "UPDATE products SET image_count = GREATEST(image_count - 1, 0), "
+                    "updated_at = NOW() WHERE product_id = %s",
+                    (product_id,),
+                )
+            conn.commit()
+            return True
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            self._put_conn(conn)
+
     # ── Bulk Queries ─────────────────────────────────────────────
 
     def get_all_indexed_s3_urls(self) -> set:
