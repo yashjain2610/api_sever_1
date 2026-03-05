@@ -36,6 +36,14 @@ import zipfile
 import time
 from openai_utils import *
 from json_storage import *
+from aplus_prompts import APLUS_BANNER_TYPES, get_aplus_banner_prompt
+from aplus_utils import (
+    generate_aplus_theme,
+    generate_aplus_banner_text,
+    create_aplus_generation_prompts,
+    validate_theme_dict,
+    validate_banner_text
+)
 
 app = FastAPI()
 load_dotenv()
@@ -2073,6 +2081,297 @@ async def get_number_of_offers(competitor_request: CompetitorRequest):
     else:
         raise HTTPException(status_code=400, detail="Marketplace not supported")
     
+
+# ============================================================================
+# AMAZON A+ BANNER GENERATION ENDPOINTS
+# ============================================================================
+
+@app.post("/generate_aplus_banners")
+async def generate_aplus_banners(
+    s3_urls: str = Form(...),
+    product_type: str = Form(default="earrings"),
+    use_vision: bool = Form(default=True)
+):
+    """
+    Generate 4 A+ banners with a universal theme for Amazon catalog.
+    
+    Process:
+    1. Fetch image from S3
+    2. Analyze earring with vision to get description
+    3. Generate universal theme applied to all 4 banners
+    4. Create 4 themed image generation prompts
+    5. Generate 4 banner images using GPT-4o vision
+    6. Upload to S3 in zip format
+    
+    Request:
+        s3_urls: Full S3 URL to earring image (with scale showing front/back)
+        product_type: "earrings" (only supported type currently)
+        use_vision: Whether to use vision analysis for theme generation
+        
+    Response:
+        {
+            "status": "success",
+            "zip_url": "https://...",
+            "original_image_url": "https://...",
+            "theme": { theme dictionary },
+            "gen_images": [
+                {
+                    "prompt_index": 0,
+                    "image_type_name": "Hero Banner",
+                    "image_url": "https://...",
+                    "theme_line": "..."
+                },
+                ...
+            ]
+        }
+    """
+    try:
+        if product_type.lower() != "earrings":
+            raise HTTPException(status_code=400, detail="Only earrings supported for A+")
+        
+        # Fetch image from S3
+        async with httpx.AsyncClient() as client:
+            response = await client.get(s3_urls, timeout=30.0)
+            if response.status_code != 200:
+                raise HTTPException(status_code=400, detail="Failed to fetch image from S3")
+            
+            image_bytes = response.content
+        
+        # Convert bytes to PIL Image
+        pil_image = Image.open(io.BytesIO(image_bytes))
+        
+        # Analyze earring with vision
+        earring_description = ""
+        if use_vision:
+            try:
+                earring_description = analyze_jewelry_vision(image_bytes)
+            except Exception as e:
+                print(f"Vision analysis failed: {e}. Continuing without description.")
+        
+        # Generate universal theme
+        theme_dict = generate_aplus_theme(image_bytes)
+        
+        if not validate_theme_dict(theme_dict):
+            theme_dict = {
+                "earring_style": "elegant earring",
+                "metal_tone": "gold",
+                "primary_colors": ["gold", "deep red"],
+                "mood": "royal festive",
+                "background_color": "#1a1a1a",
+                "background_description": "deep charcoal background",
+                "texture_pattern": "subtle damask texture",
+                "border_style": "ornate gold border",
+                "typography_color": "ivory",
+                "typography_style": "serif",
+                "lighting_mood": "warm amber spotlight",
+                "theme_line": "Deep charcoal #1a1a1a | damask | ornate gold | ivory serif | warm spotlight"
+            }
+        
+        # Create 4 themed prompts
+        aplus_prompts = create_aplus_generation_prompts(theme_dict, earring_description)
+        
+        # Generate 4 banner images
+        try:
+            image_responses = generate_images_from_gpt(
+                pil_image,
+                aplus_prompts,
+                jewelry_desc=earring_description
+            )
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Image generation failed: {str(e)}")
+        
+        # Process generated images
+        image_urls = []
+        urls_for_zip = []
+        
+        for i, item in enumerate(image_responses):
+            # Skip failed generations
+            if not item.get("images"):
+                print(f"[WARNING] Skipping A+ image {i} - generation failed: {item.get('error', 'unknown error')}")
+                continue
+            
+            try:
+                # Get generated image
+                img_bytes = item["images"][0]
+                
+                # Convert bytes to PIL Image
+                gen_image = Image.open(io.BytesIO(img_bytes))
+                
+                # Resize to 970x600
+                gen_image = gen_image.resize((970, 600), Image.Resampling.LANCZOS)
+                
+                # Convert back to bytes
+                img_buffer = io.BytesIO()
+                gen_image.save(img_buffer, format="PNG")
+                resized_img_bytes = img_buffer.getvalue()
+                
+                # Upload to S3
+                img_key = f"{GENERATED_FOLDER}aplus/{uuid.uuid4()}.png"
+                s3.put_object(
+                    Bucket=S3_BUCKET,
+                    Key=img_key,
+                    Body=resized_img_bytes,
+                    ContentType="image/png"
+                )
+                
+                img_url = f"https://{S3_BUCKET}.s3.amazonaws.com/{img_key}"
+                
+                image_urls.append({
+                    "prompt_index": i,
+                    "image_type_name": APLUS_BANNER_TYPES[i]["name"],
+                    "image_url": img_url,
+                    "theme_line": theme_dict.get("theme_line", "")
+                })
+                
+                urls_for_zip.append(img_url)
+                
+            except Exception as e:
+                print(f"Error processing A+ image {i}: {e}")
+                continue
+        
+        # Create ZIP file
+        if urls_for_zip:
+            zip_url = create_zip_from_s3_urls(
+                urls_for_zip,
+                f"aplus_banners_{uuid.uuid4().hex[:8]}.zip"
+            )
+        else:
+            zip_url = None
+        
+        return {
+            "status": "success",
+            "zip_url": zip_url,
+            "original_image_url": s3_urls,
+            "theme": theme_dict,
+            "gen_images": image_urls
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"A+ banner generation failed: {str(e)}")
+
+
+@app.post("/get_aplus_banner_text")
+async def get_aplus_banner_text(
+    s3_urls: str = Form(...),
+    product_type: str = Form(default="earrings"),
+    use_vision: bool = Form(default=True),
+    prompt_index: int = Form(default=0),
+    theme: Optional[str] = Form(default=None)
+):
+    """
+    Generate dynamic text content for a specific A+ banner.
+    
+    This endpoint generates contextual heading, subheading, and bullets
+    for a specific A+ banner type using GPT-4o mini vision analysis.
+    
+    Request:
+        s3_urls: Full S3 URL to earring image
+        product_type: "earrings"
+        use_vision: Whether to analyze image for text generation
+        prompt_index: 0=Hero, 1=Model Wearing, 2=Front & Back, 3=Care Tips
+        theme: Optional pre-generated theme JSON string (for consistency across calls)
+        
+    Response:
+        {
+            "status": "success",
+            "prompt_index": 0,
+            "image_type_name": "Hero Banner",
+            "heading": "Text...",
+            "subheading": "Text...",
+            "bullets": ["Item 1", "Item 2", "Item 3"],
+            "theme_line": "..."
+        }
+    """
+    try:
+        if product_type.lower() != "earrings":
+            raise HTTPException(status_code=400, detail="Only earrings supported for A+")
+        
+        if prompt_index not in [0, 1, 2, 3]:
+            raise HTTPException(status_code=400, detail="prompt_index must be 0-3")
+        
+        # Fetch image from S3
+        async with httpx.AsyncClient() as client:
+            response = await client.get(s3_urls, timeout=30.0)
+            if response.status_code != 200:
+                raise HTTPException(status_code=400, detail="Failed to fetch image from S3")
+            
+            image_bytes = response.content
+        
+        # Use provided theme or generate new one
+        if theme:
+            try:
+                theme_dict = json.loads(theme)
+            except:
+                theme_dict = None
+        else:
+            theme_dict = None
+        
+        if not theme_dict or not validate_theme_dict(theme_dict):
+            theme_dict = generate_aplus_theme(image_bytes)
+        
+        # Analyze earring
+        earring_description = ""
+        if use_vision:
+            try:
+                earring_description = analyze_jewelry_vision(image_bytes)
+            except Exception as e:
+                print(f"Vision analysis failed: {e}")
+        
+        # Generate banner text
+        text_dict = generate_aplus_banner_text(
+            image_bytes,
+            prompt_index,
+            theme_dict,
+            earring_description
+        )
+        
+        if not validate_banner_text(text_dict):
+            # Return default text if validation fails
+            from aplus_utils import get_default_banner_text
+            text_dict = get_default_banner_text(prompt_index, theme_dict)
+        
+        return {
+            "status": "success",
+            "prompt_index": text_dict["prompt_index"],
+            "image_type_name": text_dict["image_type_name"],
+            "heading": text_dict["heading"],
+            "subheading": text_dict["subheading"],
+            "bullets": text_dict["bullets"],
+            "theme_line": theme_dict.get("theme_line", "")
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Text generation failed: {str(e)}")
+
+
+@app.get("/aplus_banner_types")
+async def get_aplus_banner_types():
+    """
+    Get list of available A+ banner types.
+    
+    Response:
+        {
+            "banner_types": [
+                {"index": 0, "name": "Hero", "description": "..."},
+                {"index": 1, "name": "Model Wearing", "description": "..."},
+                ...
+            ]
+        }
+    """
+    banner_types = [
+        {
+            "index": i,
+            "name": APLUS_BANNER_TYPES[i]["real_name"],
+            "description": APLUS_BANNER_TYPES[i]["description"]
+        }
+        for i in range(4)
+    ]
+    
+    return {"banner_types": banner_types}
 
 
 if __name__ == "__main__":
